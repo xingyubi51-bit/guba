@@ -20,8 +20,16 @@ export async function PATCH(
     };
 
     if (
+      body.seasonNumber !== undefined &&
+      Number.isInteger(Number(body.seasonNumber)) &&
+      Number(body.seasonNumber) > 0
+    ) {
+      updates.seasonNumber = Number(body.seasonNumber);
+    }
+    if (
       body.episodeNumber !== undefined &&
-      Number.isInteger(Number(body.episodeNumber))
+      Number.isInteger(Number(body.episodeNumber)) &&
+      Number(body.episodeNumber) > 0
     ) {
       updates.episodeNumber = Number(body.episodeNumber);
     }
@@ -34,12 +42,16 @@ export async function PATCH(
     if (typeof body.status === "string") updates.status = body.status.trim();
     if (typeof body.targetDuration === "string")
       updates.targetDuration = body.targetDuration.trim();
+    if (typeof body.keyTakeaway === "string")
+      updates.keyTakeaway = body.keyTakeaway;
     if (typeof body.openingHook === "string")
       updates.openingHook = body.openingHook;
     if (typeof body.narrativeArc === "string")
       updates.narrativeArc = body.narrativeArc;
     if (typeof body.bRollIdeas === "string")
       updates.bRollIdeas = body.bRollIdeas;
+    if (typeof body.cliffhanger === "string")
+      updates.cliffhanger = body.cliffhanger;
 
     const [updated] = await db
       .update(episodes)

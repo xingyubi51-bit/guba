@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "古巴全景档案与长系列策划台：1898–2026 历史事件与民间日常观察",
+  title: "古巴全景档案与超长系列制作工作台：1868–2026 历史事件、人物群像与分集策划",
   description:
-    "面向超长系列科普与纪实内容创作的古巴全景数据库、民间高频词典与分集策划工作台。",
+    "面向超长多季系列科普与纪实内容创作的古巴全景数据库、人物群像、跨集暗线、民间高频词典与分集策划工作台。",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

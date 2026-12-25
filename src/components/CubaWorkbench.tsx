@@ -16,6 +16,8 @@ import {
   PenLine,
   Search,
   ShieldCheck,
+  Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -28,33 +30,45 @@ import {
   ERA_ORDER,
   ERA_SHORT_LABELS,
   type EraId,
+  type FigureEntry,
+  type FigureRoleTag,
   type GlossaryEntry,
+  type NarrativeThreadEntry,
+  type ThreadMilestone,
 } from "@/lib/cubaMeta";
 import { ChecklistCard } from "@/components/ChecklistCard";
 import { PhotoStrip } from "@/components/PhotoStrip";
 import { GlossarySection } from "@/components/GlossarySection";
 import { TimelineMatrixSection } from "@/components/TimelineMatrixSection";
 import { EpisodePlanner } from "@/components/EpisodePlanner";
+import { FiguresAndThreadsSection } from "@/components/FiguresAndThreadsSection";
 import { ExportModal, type ExportMode } from "@/components/ExportModal";
 import { ItemFormModal } from "@/components/ItemFormModal";
 
-type WorkspaceTab = "dossier" | "episodes" | "reference";
+type WorkspaceTab = "dossier" | "episodes" | "figures" | "reference";
 type ViewMode = "checklist" | "timeline";
 
 interface CubaWorkbenchProps {
   initialItems: DossierItem[];
   initialGlossary: GlossaryEntry[];
   initialEpisodes: EpisodeWithItems[];
+  initialFigures: FigureEntry[];
+  initialThreads: NarrativeThreadEntry[];
 }
 
 export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
   initialItems,
   initialGlossary,
   initialEpisodes,
+  initialFigures,
+  initialThreads,
 }) => {
   const [items, setItems] = useState<DossierItem[]>(initialItems);
   const [glossary, setGlossary] = useState<GlossaryEntry[]>(initialGlossary);
   const [episodes, setEpisodes] = useState<EpisodeWithItems[]>(initialEpisodes);
+  const [figures, setFigures] = useState<FigureEntry[]>(initialFigures);
+  const [threads, setThreads] =
+    useState<NarrativeThreadEntry[]>(initialThreads);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("dossier");
   const [selectedCategory, setSelectedCategory] = useState<"all" | CategoryId>(
@@ -65,10 +79,11 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [onlyStarred, setOnlyStarred] = useState(false);
   const [onlyWithNotes, setOnlyWithNotes] = useState(false);
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
 
   const [expandedIds, setExpandedIds] = useState<number[]>(() =>
     initialItems
-      .filter((i) => ["01", "05", "12", "26", "29", "32"].includes(i.code))
+      .filter((i) => ["01", "05", "12", "26", "29", "41", "44"].includes(i.code))
       .map((i) => i.id)
   );
 
@@ -90,6 +105,8 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
       setItems(data.items);
       setGlossary(data.glossary);
       setEpisodes(data.episodes);
+      if (data.figures) setFigures(data.figures);
+      if (data.threads) setThreads(data.threads);
     }
   };
 
@@ -234,6 +251,7 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
 
   // Episode handlers
   const handleCreateEpisode = async (payload: {
+    seasonNumber?: number;
     episodeNumber?: number;
     seasonTitle: string;
     title: string;
@@ -253,15 +271,18 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
   const handleUpdateEpisode = async (
     episodeId: number,
     payload: Partial<{
+      seasonNumber: number;
       episodeNumber: number;
       seasonTitle: string;
       title: string;
       subtitle: string;
       status: EpisodeStatus;
       targetDuration: string;
+      keyTakeaway: string;
       openingHook: string;
       narrativeArc: string;
       bRollIdeas: string;
+      cliffhanger: string;
     }>
   ) => {
     await fetch(`/api/episodes/${episodeId}`, {
@@ -319,7 +340,108 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
     await refreshDossier();
   };
 
+  // Figures & Threads handlers
+  const handleToggleStarFigure = async (figure: FigureEntry) => {
+    const next = !figure.isStarred;
+    setFigures((prev) =>
+      prev.map((f) => (f.id === figure.id ? { ...f, isStarred: next } : f))
+    );
+    await fetch(`/api/figures/${figure.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isStarred: next }),
+    });
+  };
+
+  const handleSaveFigureNote = async (id: number, creatorNote: string) => {
+    setFigures((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, creatorNote } : f))
+    );
+    await fetch(`/api/figures/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ creatorNote }),
+    });
+  };
+
+  const handleCreateFigure = async (payload: {
+    name: string;
+    spanishName: string;
+    roleTag: FigureRoleTag;
+    lifespan: string;
+    era: EraId;
+    debutEpisodeNumber: number | null;
+    tagline: string;
+    bioSummary: string;
+    dramaticContrast: string;
+    famousQuote: string;
+    sourceName: string;
+  }) => {
+    await fetch("/api/figures", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    await refreshDossier();
+  };
+
+  const handleDeleteFigure = async (id: number) => {
+    await fetch(`/api/figures/${id}`, { method: "DELETE" });
+    await refreshDossier();
+  };
+
+  const handleSaveThreadNote = async (id: number, creatorNote: string) => {
+    setThreads((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, creatorNote } : t))
+    );
+    await fetch(`/api/threads/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ creatorNote }),
+    });
+  };
+
+  const handleCreateThread = async (payload: {
+    title: string;
+    colorHex: string;
+    coreQuestion: string;
+    keyMilestones: ThreadMilestone[];
+  }) => {
+    await fetch("/api/threads", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    await refreshDossier();
+  };
+
+  const handleJumpToEpisodeNumber = (epNum: number) => {
+    const found = episodes.find((ep) => ep.episodeNumber === epNum);
+    if (found) {
+      setActiveEpisodeId(found.id);
+    }
+    setActiveTab("episodes");
+  };
+
   // Derived stats and filters
+  const assignedItemIdSet = useMemo(() => {
+    const set = new Set<number>();
+    episodes.forEach((ep) => {
+      ep.items.forEach((link) => set.add(link.checklistItemId));
+    });
+    return set;
+  }, [episodes]);
+
+  const unassignedCount = useMemo(
+    () => items.filter((i) => !assignedItemIdSet.has(i.id)).length,
+    [items, assignedItemIdSet]
+  );
+
+  const seasonCount = useMemo(
+    () => new Set(episodes.map((e) => e.seasonNumber)).size,
+    [episodes]
+  );
+
   const checkedCount = useMemo(
     () => items.filter((i) => i.isChecked).length,
     [items]
@@ -362,6 +484,9 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
       if (onlyWithNotes && !item.creatorNote.trim()) {
         return false;
       }
+      if (onlyUnassigned && assignedItemIdSet.has(item.id)) {
+        return false;
+      }
       if (!q) return true;
       const haystack = [
         item.code,
@@ -385,6 +510,8 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
     selectedEra,
     onlyStarred,
     onlyWithNotes,
+    onlyUnassigned,
+    assignedItemIdSet,
     searchQuery,
   ]);
 
@@ -422,7 +549,7 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#C44D34]/10 border border-[#C44D34]/25 px-3 py-1 text-xs font-semibold text-[#A13822]">
               <ListChecks className="w-3.5 h-3.5" />
-              <span>古巴全景档案与长系列策划工作台 · 1898–2026</span>
+              <span>古巴全景档案与超长多季策划工作台 · 1868–2026</span>
             </span>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -442,32 +569,32 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
                 type="button"
                 onClick={() => {
                   setExportInitialMode(
-                    activeTab === "episodes" ? "series" : "all"
+                    activeTab === "episodes"
+                      ? "series"
+                      : activeTab === "figures"
+                        ? "bible"
+                        : "all"
                   );
                   setIsExportOpen(true);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1B18] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#33312B] transition-colors shadow-xs"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>导出 Markdown 底稿</span>
+                <span>导出 Markdown 底稿 / 系列圣经</span>
               </button>
             </div>
           </div>
 
           <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-[#1C1B18] leading-tight max-w-4xl">
-            被距离与封锁遮蔽的加勒比岛国：古巴百年大事件、民间“小事”与超长系列分集工作台
+            被距离与封锁遮蔽的加勒比岛国：古巴百年大事件、民间“小事”与超长多季系列制作台
           </h1>
 
           <p className="mt-4 text-sm sm:text-base text-[#4A463E] leading-relaxed max-w-3xl">
-            在原有 28 项核心档案基础上，本工作台新增了{" "}
+            面向超长篇科普与纪实创作，本工作台现已扩充至{" "}
             <strong className="font-semibold text-[#1C1B18]">
-              1898–1958 革命前传、安哥拉冷战出兵、雪茄车间朗读者、《乐满哈瓦那》、普拉多换房大会、土发明与美食体育
-            </strong>{" "}
-            等深度素材（共 {items.length} 条），并内置{" "}
-            <strong className="font-semibold text-[#1C1B18]">
-              PostgreSQL 持久化的长系列分集策划台
+              {items.length} 项深耕档案（1868–2026）、{seasonCount} 季 {episodes.length} 集完整蓝图、{figures.length} 位关键人物与民间群像、{threads.length} 条跨集暗线与 {glossary.length} 个本地高频词
             </strong>
-            ——你可以直接围绕这些条目编排第1集到第N集的叙事主线、开篇钩子与讲稿批注。
+            ——涵盖黑帮赌场、切·格瓦拉经济实验、彼得潘行动、CDR 基层网、塌楼危机、省城风貌、2022新家庭法、USDT远程接单与2026大停电变局。
           </p>
 
           {/* Source Attribution & Neutrality Notice */}
@@ -478,7 +605,7 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
               本档案核心史实与统计主要引用自{" "}
               <span className="font-medium">
                 BBC News、路透社（Reuters）、美联社（AP）、美国外交关系委员会（CFR）、UNESCO、Freedom
-                House、大英百科全书、NPR、哈佛大学魏德海中心、New Scientist
+                House、大英百科全书、NPR、哈佛大学魏德海中心、UNDRR、Rest of World
               </span>{" "}
               以及 <span className="font-medium">古巴国家统计局（ONEI）</span>
               。涉及争议议题均同步保留官方、当地民众与外部观察者多方视角。
@@ -489,10 +616,10 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
           <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-xl border border-[#E6DFD3] bg-white p-3.5">
               <div className="text-[11px] font-medium text-[#6B665D]">
-                档案时间跨度（含前传）
+                档案时间跨度（含独立战争前传）
               </div>
               <div className="mt-1 text-xl font-bold font-mono-code text-[#1C1B18]">
-                1898–2026
+                1868–2026
               </div>
               <div className="mt-0.5 text-xs text-[#8A8479]">
                 已收录 {items.length} 项历史与民间观察
@@ -507,19 +634,19 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
                 ~943 万
               </div>
               <div className="mt-0.5 text-xs text-[#8A8479]">
-                人口学家估算实际常住约800万
+                实际常住约800万 · 老龄化超24%
               </div>
             </div>
 
             <div className="rounded-xl border border-[#E6DFD3] bg-white p-3.5">
               <div className="text-[11px] font-medium text-[#6B665D]">
-                系列分集策划进度
+                超长多季系列蓝图
               </div>
               <div className="mt-1 text-xl font-bold font-mono-code text-[#1F6E78]">
-                {episodes.length} 集规划
+                {seasonCount} 季 · {episodes.length} 集
               </div>
               <div className="mt-0.5 text-xs text-[#8A8479]">
-                本地高频词典已扩充至 {glossary.length} 词
+                {figures.length} 位人物 · {threads.length} 条暗线 · {glossary.length} 词
               </div>
             </div>
 
@@ -561,7 +688,24 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
               }`}
             >
               <Clapperboard className="w-4 h-4" />
-              <span>长系列分集策划台（{episodes.length} 集）</span>
+              <span>
+                多季分集策划台（{seasonCount}季 {episodes.length}集）
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("figures")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-all ${
+                activeTab === "figures"
+                  ? "bg-[#5B4B8A] text-white shadow-sm"
+                  : "bg-white text-[#4A463E] border border-[#E6DFD3] hover:bg-[#FAF7F2]"
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>
+                人物群像与暗线（{figures.length} · {threads.length}）
+              </span>
             </button>
 
             <button
@@ -602,34 +746,34 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
                   >
                     全部（{categoryCounts.all}）
                   </button>
-                  {(["history", "daily", "culture", "recent"] as CategoryId[]).map(
-                    (catId) => {
-                      const meta = CATEGORY_META[catId];
-                      const active = selectedCategory === catId;
-                      return (
-                        <button
-                          key={catId}
-                          type="button"
-                          onClick={() => setSelectedCategory(catId)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
-                            active
-                              ? "bg-[#1C1B18] text-white border-[#1C1B18]"
-                              : "bg-white text-[#4A463E] border-[#E6DFD3] hover:bg-[#FAF7F2]"
+                  {(
+                    ["history", "daily", "culture", "recent"] as CategoryId[]
+                  ).map((catId) => {
+                    const meta = CATEGORY_META[catId];
+                    const active = selectedCategory === catId;
+                    return (
+                      <button
+                        key={catId}
+                        type="button"
+                        onClick={() => setSelectedCategory(catId)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
+                          active
+                            ? "bg-[#1C1B18] text-white border-[#1C1B18]"
+                            : "bg-white text-[#4A463E] border-[#E6DFD3] hover:bg-[#FAF7F2]"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            active ? "bg-white" : meta.dotClass
                           }`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              active ? "bg-white" : meta.dotClass
-                            }`}
-                          />
-                          <span>{meta.label}</span>
-                          <span className="opacity-70">
-                            ({categoryCounts[catId]})
-                          </span>
-                        </button>
-                      );
-                    }
-                  )}
+                        />
+                        <span>{meta.label}</span>
+                        <span className="opacity-70">
+                          ({categoryCounts[catId]})
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Search & Mode Controls */}
@@ -640,7 +784,7 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="搜索：雪茄、停电、换房、批注..."
+                      placeholder="搜索：黑帮、停电、塌楼、批注..."
                       className="w-full rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] pl-8 pr-7 py-1.5 text-xs text-[#1C1B18] placeholder:text-[#8A8479] focus:outline-none focus:ring-2 focus:ring-[#C44D34]/30 focus:bg-white"
                     />
                     {searchQuery && (
@@ -761,6 +905,19 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
 
                   <button
                     type="button"
+                    onClick={() => setOnlyUnassigned((v) => !v)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border transition-colors ${
+                      onlyUnassigned
+                        ? "bg-[#C44D34]/12 text-[#A13822] border-[#C44D34]/35 font-medium"
+                        : "bg-white text-[#6B665D] border-[#E6DFD3] hover:bg-[#FAF7F2]"
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>未编排入集（{unassignedCount}）</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={
                       allVisibleExpanded ? collapseAll : expandAllVisible
                     }
@@ -811,6 +968,7 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
                     setSearchQuery("");
                     setOnlyStarred(false);
                     setOnlyWithNotes(false);
+                    setOnlyUnassigned(false);
                   }}
                   className="mt-4 px-4 py-2 rounded-xl bg-[#1C1B18] text-white text-xs font-medium hover:bg-[#33312B]"
                 >
@@ -910,6 +1068,20 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
           />
         )}
 
+        {activeTab === "figures" && (
+          <FiguresAndThreadsSection
+            figures={figures}
+            threads={threads}
+            onToggleStarFigure={handleToggleStarFigure}
+            onSaveFigureNote={handleSaveFigureNote}
+            onCreateFigure={handleCreateFigure}
+            onDeleteFigure={handleDeleteFigure}
+            onSaveThreadNote={handleSaveThreadNote}
+            onCreateThread={handleCreateThread}
+            onJumpToEpisodeNumber={handleJumpToEpisodeNumber}
+          />
+        )}
+
         {activeTab === "reference" && (
           <div className="space-y-8">
             <TimelineMatrixSection />
@@ -926,7 +1098,7 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
       <footer className="mt-14 border-t border-[#E6DFD3] bg-[#F5F0E6] py-8">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#6B665D]">
           <p>
-            古巴全景档案与超长系列策划工作台 · 数据持久存储于 PostgreSQL（支持持续扩充新集与田野笔记）。
+            古巴全景档案与超长多季系列制作工作台 · 数据持久存储于 PostgreSQL（支持持续扩充新季新集与田野笔记）。
           </p>
           <p>图片均来自 Pexels 授权纪实摄影，数据标注原始信源。</p>
         </div>
@@ -939,6 +1111,8 @@ export const CubaWorkbench: React.FC<CubaWorkbenchProps> = ({
         onClose={() => setIsExportOpen(false)}
         allItems={items}
         episodes={episodes}
+        figures={figures}
+        threads={threads}
         activeEpisodeId={activeEpisodeId}
       />
 

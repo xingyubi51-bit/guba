@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { BookMarked, Plus, Trash2, X } from "lucide-react";
+import { BookMarked, Plus, Search, Trash2, X } from "lucide-react";
 import type { GlossaryEntry } from "@/lib/cubaMeta";
 
 interface GlossarySectionProps {
@@ -30,6 +30,7 @@ export const GlossarySection: React.FC<GlossarySectionProps> = ({
   onDeleteTerm,
 }) => {
   const [selectedTag, setSelectedTag] = useState("全部");
+  const [query, setQuery] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -40,9 +41,16 @@ export const GlossarySection: React.FC<GlossarySectionProps> = ({
   const [categoryTag, setCategoryTag] = useState("街头日常");
 
   const filteredGlossary = useMemo(() => {
-    if (selectedTag === "全部") return glossary;
-    return glossary.filter((g) => g.categoryTag === selectedTag);
-  }, [glossary, selectedTag]);
+    const q = query.trim().toLowerCase();
+    return glossary.filter((g) => {
+      if (selectedTag !== "全部" && g.categoryTag !== selectedTag) return false;
+      if (!q) return true;
+      return [g.term, g.literal, g.explanation, g.source]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [glossary, selectedTag, query]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,22 +112,44 @@ export const GlossarySection: React.FC<GlossarySectionProps> = ({
         </button>
       </div>
 
-      {/* Category Filter */}
-      <div className="flex flex-wrap items-center gap-1.5 mb-5">
-        {GLOSSARY_CATEGORIES.map((tag) => (
-          <button
-            key={tag}
-            type="button"
-            onClick={() => setSelectedTag(tag)}
-            className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
-              selectedTag === tag
-                ? "bg-[#1F6E78] text-white border-[#1F6E78]"
-                : "bg-[#FAF7F2] text-[#4A463E] border-[#E6DFD3] hover:bg-[#EFE9DF]"
-            }`}
-          >
-            {tag}
-          </button>
-        ))}
+      {/* Category Filter + Search */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {GLOSSARY_CATEGORIES.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => setSelectedTag(tag)}
+              className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                selectedTag === tag
+                  ? "bg-[#1F6E78] text-white border-[#1F6E78]"
+                  : "bg-[#FAF7F2] text-[#4A463E] border-[#E6DFD3] hover:bg-[#EFE9DF]"
+              }`}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full md:w-64">
+          <Search className="w-3.5 h-3.5 text-[#8A8479] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索西语词或中文释义..."
+            className="w-full rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] pl-8 pr-7 py-1.5 text-xs text-[#1C1B18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F6E78]/30"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8A8479] hover:text-[#1C1B18]"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Add Glossary Form */}
@@ -202,7 +232,7 @@ export const GlossarySection: React.FC<GlossarySectionProps> = ({
                   <span className="rounded bg-white px-1.5 py-0.5 text-[10px] text-[#6B665D] border border-[#E6DFD3]">
                     {entry.categoryTag}
                   </span>
-                  {entry.sortOrder > 16 && (
+                  {entry.sortOrder > 30 && (
                     <button
                       type="button"
                       onClick={() => onDeleteTerm(entry.id)}

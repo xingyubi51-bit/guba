@@ -28,9 +28,15 @@ export async function POST(request: Request) {
         ? Number(body.episodeNumber)
         : maxNum + 1;
 
+    const seasonNumber =
+      Number.isInteger(Number(body.seasonNumber)) && Number(body.seasonNumber) > 0
+        ? Number(body.seasonNumber)
+        : 1;
+
     const [created] = await db
       .insert(episodes)
       .values({
+        seasonNumber,
         episodeNumber,
         seasonTitle:
           String(body.seasonTitle ?? "").trim() || "第一季：被距离与封锁遮蔽的岛屿",
@@ -38,10 +44,12 @@ export async function POST(request: Request) {
         subtitle: String(body.subtitle ?? "").trim(),
         status: String(body.status ?? "planning"),
         targetDuration:
-          String(body.targetDuration ?? "").trim() || "18–25 分钟",
+          String(body.targetDuration ?? "").trim() || "20–25 分钟",
+        keyTakeaway: String(body.keyTakeaway ?? "").trim(),
         openingHook: String(body.openingHook ?? "").trim(),
         narrativeArc: String(body.narrativeArc ?? "").trim(),
         bRollIdeas: String(body.bRollIdeas ?? "").trim(),
+        cliffhanger: String(body.cliffhanger ?? "").trim(),
       })
       .returning();
 

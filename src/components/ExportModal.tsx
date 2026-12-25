@@ -7,9 +7,11 @@ import {
   type DossierItem,
   EPISODE_STATUS_META,
   type EpisodeWithItems,
+  type FigureEntry,
+  type NarrativeThreadEntry,
 } from "@/lib/cubaMeta";
 
-export type ExportMode = "all" | "starred" | "episode" | "series";
+export type ExportMode = "all" | "starred" | "episode" | "series" | "bible";
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -17,6 +19,8 @@ interface ExportModalProps {
   onClose: () => void;
   allItems: DossierItem[];
   episodes: EpisodeWithItems[];
+  figures: FigureEntry[];
+  threads: NarrativeThreadEntry[];
   activeEpisodeId?: number | null;
 }
 
@@ -26,6 +30,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onClose,
   allItems,
   episodes,
+  figures,
+  threads,
   activeEpisodeId,
 }) => {
   const [mode, setMode] = useState<ExportMode>(initialMode);
@@ -88,60 +94,128 @@ ${detailsStr}${perspStr}${noteStr}
         .filter(Boolean)
         .join("\n");
 
-      return `# ${ep.seasonTitle} · ${ep.title}
+      return `# S${String(ep.seasonNumber).padStart(2, "0")} · ${ep.seasonTitle}
+## ${ep.title}
 > ${ep.subtitle}
 > 状态：${statusLabel} ｜ 预计时长：${ep.targetDuration} ｜ 收录素材：${ep.items.length} 条
 
-## 一、开篇钩子（Opening Hook）
+## 一、核心论点（Key Takeaway）
+${ep.keyTakeaway || "（待补充）"}
+
+## 二、开篇钩子（Opening Hook）
 ${ep.openingHook || "（待补充）"}
 
-## 二、叙事主线结构（Narrative Arc）
+## 三、叙事主线结构（Narrative Arc）
 ${ep.narrativeArc || "（待补充）"}
 
-## 三、画面与 B-Roll 线索
+## 四、画面与 B-Roll 线索
 ${ep.bRollIdeas || "（待补充）"}
+
+## 五、下集悬念钩子（Cliffhanger）
+${ep.cliffhanger || "（待补充）"}
 
 ---
 
-## 四、分段落素材讲稿底稿
+## 六、分段落素材讲稿底稿
 
 ${rundown || "（本集暂未编排素材条目）"}`;
     }
 
-    if (mode === "series") {
-      const epBlocks = episodes
-        .map((ep) => {
-          const statusLabel =
-            EPISODE_STATUS_META[ep.status]?.label ?? ep.status;
-          const itemsList = ep.items
-            .map((link, idx) => {
-              const item = itemMap.get(link.checklistItemId);
-              if (!item) return "";
-              return `  ${idx + 1}. [${link.segmentRole}] #${item.code} ${item.title}${
-                link.angleNote ? ` —— *${link.angleNote}*` : ""
-              }`;
-            })
-            .filter(Boolean)
-            .join("\n");
+    if (mode === "series" || mode === "bible") {
+      const seasonMap = new Map<
+        number,
+        { seasonTitle: string; eps: EpisodeWithItems[] }
+      >();
+      episodes.forEach((ep) => {
+        const g = seasonMap.get(ep.seasonNumber);
+        if (g) g.eps.push(ep);
+        else
+          seasonMap.set(ep.seasonNumber, {
+            seasonTitle: ep.seasonTitle,
+            eps: [ep],
+          });
+      });
 
-          return `## EP${String(ep.episodeNumber).padStart(2, "0")} · ${ep.title}
-- **季别**：${ep.seasonTitle}
+      const seasonsBlock = Array.from(seasonMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([sNum, group]) => {
+          const epBlocks = group.eps
+            .map((ep) => {
+              const statusLabel =
+                EPISODE_STATUS_META[ep.status]?.label ?? ep.status;
+              const itemsList = ep.items
+                .map((link, idx) => {
+                  const item = itemMap.get(link.checklistItemId);
+                  if (!item) return "";
+                  return `  ${idx + 1}. [${link.segmentRole}] #${item.code} ${item.title}${
+                    link.angleNote ? ` —— *${link.angleNote}*` : ""
+                  }`;
+                })
+                .filter(Boolean)
+                .join("\n");
+
+              return `### EP${String(ep.episodeNumber).padStart(2, "0")} · ${ep.title}
 - **副标题**：${ep.subtitle}
 - **状态 / 时长**：${statusLabel} / ${ep.targetDuration}
+- **核心论点**：${ep.keyTakeaway || "（待定）"}
 - **开篇钩子**：${ep.openingHook}
 - **叙事脉络**：${ep.narrativeArc}
-- **画面线索**：${ep.bRollIdeas}
+- **下集悬念**：${ep.cliffhanger || "（待定）"}
 - **编排条目（${ep.items.length} 项）**：
 ${itemsList || "  （暂无）"}
 `;
+            })
+            .join("\n");
+
+          return `## 第 ${sNum} 季｜${group.seasonTitle}（共 ${group.eps.length} 集）\n\n${epBlocks}`;
         })
         .join("\n---\n\n");
 
-      return `# 古巴超长系列总策划案（Series Bible · 共 ${episodes.length} 集）
+      if (mode === "series") {
+        return `# 古巴超长系列分季总策划案（共 ${seasonMap.size} 季 · ${episodes.length} 集）
 
 > 基于 ${allItems.length} 项历史与民间观察档案编排，支持持续扩充新季与新分集。
 
-${epBlocks}`;
+${seasonsBlock}`;
+      }
+
+      const threadsBlock = threads
+        .map((t) => {
+          const ms = t.keyMilestones
+            .map((m) => `  - [${m.era}] ${m.point}`)
+            .join("\n");
+          return `### ${t.code} · ${t.title}
+- **核心追问**：${t.coreQuestion}
+- **演进节点**：
+${ms}${t.creatorNote ? `\n- **伏笔笔记**：${t.creatorNote}` : ""}`;
+        })
+        .join("\n\n");
+
+      const figuresBlock = figures
+        .map(
+          (f) =>
+            `- **${f.name}**${f.spanishName ? ` (${f.spanishName})` : ""}｜${f.roleTag}｜${
+              f.debutEpisodeNumber
+                ? `首秀建议 EP${String(f.debutEpisodeNumber).padStart(2, "0")}`
+                : "待定出场"
+            }\n  - 定位：${f.tagline}\n  - 戏剧反差：${f.dramaticContrast}`
+        )
+        .join("\n");
+
+      return `# 古巴超长系列总策划圣经（Series Bible · ${seasonMap.size} 季 ${episodes.length} 集）
+
+## 第一部分：贯穿全系列的 ${threads.length} 条核心暗线
+${threadsBlock}
+
+---
+
+## 第二部分：关键历史人物与当代民间群像（${figures.length} 位）
+${figuresBlock}
+
+---
+
+## 第三部分：分季分集总纲（${episodes.length} 集）
+${seasonsBlock}`;
     }
 
     const targetItems =
@@ -150,7 +224,7 @@ ${epBlocks}`;
     const header =
       mode === "starred" && starredItems.length > 0
         ? `# 古巴历史与民间细节精选清单（已收藏 ${targetItems.length} 项）\n`
-        : `# 古巴全景清单：1898–2026 历史事件与民间日常（共 ${targetItems.length} 项）\n`;
+        : `# 古巴全景清单：1868–2026 历史事件与民间日常（共 ${targetItems.length} 项）\n`;
 
     const body = targetItems
       .map((item) => {
@@ -178,7 +252,16 @@ ${detailsStr}${perspStr}${noteStr}
       .join("\n---\n\n");
 
     return `${header}\n> 资料整理自 BBC、路透社、美联社、美国外交关系委员会 (CFR)、UNESCO、Freedom House、大英百科及古巴官方统计局 (ONEI) 等公开信源。\n\n${body}`;
-  }, [mode, selectedEpisode, itemMap, episodes, allItems, starredItems]);
+  }, [
+    mode,
+    selectedEpisode,
+    itemMap,
+    episodes,
+    allItems,
+    starredItems,
+    figures,
+    threads,
+  ]);
 
   if (!isOpen) return null;
 
@@ -212,7 +295,7 @@ ${detailsStr}${perspStr}${noteStr}
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-[#C44D34]" />
             <h3 className="font-bold text-base text-[#1C1B18]">
-              导出 Markdown 讲稿底稿与系列策划案
+              导出 Markdown 讲稿底稿与系列策划圣经
             </h3>
           </div>
           <button
@@ -269,11 +352,22 @@ ${detailsStr}${perspStr}${noteStr}
               onClick={() => setMode("series")}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                 mode === "series"
+                  ? "bg-[#1F6E78] text-white border-[#1F6E78]"
+                  : "bg-white text-[#4A463E] border-[#E6DFD3] hover:bg-[#EFE9DF]"
+              }`}
+            >
+              分季大纲（{episodes.length} 集）
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("bible")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                mode === "bible"
                   ? "bg-[#5B4B8A] text-white border-[#5B4B8A]"
                   : "bg-white text-[#4A463E] border-[#E6DFD3] hover:bg-[#EFE9DF]"
               }`}
             >
-              全系列总策划（{episodes.length} 集）
+              全系列圣经（含暗线与人物）
             </button>
           </div>
 
