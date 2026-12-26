@@ -231,7 +231,7 @@ export const FiguresAndThreadsSection: React.FC<
               <span>超长系列骨架 · 跨集母题与暗线追踪</span>
             </div>
             <h2 className="mt-1 text-xl sm:text-2xl font-bold text-[#1C1B18]">
-              贯穿全系列 18 集的 {threads.length} 条核心叙事暗线
+              贯穿全系列 64 集的 {threads.length} 条核心叙事暗线
             </h2>
             <p className="mt-1 text-xs text-[#6B665D]">
               做长系列最怕写着写着散掉：把这几条纵贯 1898–2026 的因果链挂在案头，每拍完一季都回来核对暗线推进到哪一步
@@ -345,7 +345,7 @@ export const FiguresAndThreadsSection: React.FC<
               关键历史人物与当代街头群像（{figures.length} 位）
             </h2>
             <p className="mt-1 text-xs text-[#6B665D]">
-              记录每位历史人物或典型平民群像的“反差看点”、“代表原话”和“建议首次出场集数”，让18集叙事人物弧光清晰连贯
+              记录每位历史人物或典型平民群像的“反差看点”、“代表原话”和“建议首次出场集数”，让64集叙事人物弧光清晰连贯
             </p>
           </div>
 

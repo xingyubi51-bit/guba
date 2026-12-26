@@ -10,16 +10,13 @@ import {
 } from "@/db/schema";
 import {
   INITIAL_CHECKLIST_ITEMS,
-  INITIAL_EPISODES,
   INITIAL_GLOSSARY_TERMS,
 } from "@/data/initialCubaData";
 import { EXTRA_CHECKLIST_ITEMS } from "@/data/cubaItemsExtra";
 import {
-  EXTRA_EPISODES,
   EXTRA_GLOSSARY_TERMS,
   INITIAL_FIGURES,
   INITIAL_NARRATIVE_THREADS,
-  SEASON_1_META,
 } from "@/data/cubaSeriesExpansion";
 import type {
   CategoryId,
@@ -32,6 +29,11 @@ import type {
   GlossaryEntry,
   NarrativeThreadEntry,
 } from "@/lib/cubaMeta";
+
+function yearStartOf(label: string): number | null {
+  const m = label.match(/(1[89]\d{2}|20\d{2})/);
+  return m ? Number(m[1]) : null;
+}
 
 let seedPromise: Promise<void> | null = null;
 
@@ -103,64 +105,67 @@ export async function ensureSeeded(): Promise<void> {
         );
       }
 
-      // 3. Episodes (18 total across 3 Seasons)
+      // 3. Episodes (64 total across 3 Seasons, one event code per episode)
       const [{ count: episodeCount }] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(episodes);
 
-      if (episodeCount === 0) {
-        const season1Episodes = INITIAL_EPISODES.map((ep) => {
-          const meta = SEASON_1_META[ep.episodeNumber] ?? {
-            seasonNumber: 1,
-            keyTakeaway: "",
-            cliffhanger: "",
-          };
-          return {
-            ...ep,
-            seasonNumber: meta.seasonNumber,
-            seasonTitle: "第一季：被距离与封锁遮蔽的岛屿",
-            keyTakeaway: meta.keyTakeaway,
-            cliffhanger: meta.cliffhanger,
-          };
+      const orderedSeed = [
+        ...INITIAL_CHECKLIST_ITEMS,
+        ...EXTRA_CHECKLIST_ITEMS,
+      ]
+        .map((item, idx) => ({ item, idx }))
+        .sort((a, b) => {
+          const ya = yearStartOf(a.item.yearLabel);
+          const yb = yearStartOf(b.item.yearLabel);
+          if (ya === null && yb === null) return a.idx - b.idx;
+          if (ya === null) return 1;
+          if (yb === null) return -1;
+          return ya !== yb ? ya - yb : a.idx - b.idx;
         });
 
-        const allEpisodes = [...season1Episodes, ...EXTRA_EPISODES];
-
-        for (const ep of allEpisodes) {
+      if (episodeCount !== orderedSeed.length) {
+        await db.delete(episodeItems);
+        await db.delete(episodes); // 重建为 64 集，一集一事件
+        for (let i = 0; i < orderedSeed.length; i++) {
+          const { item } = orderedSeed[i];
+          const episodeNumber = i + 1;
+          const seasonNumber =
+            episodeNumber <= 22 ? 1 : episodeNumber <= 44 ? 2 : 3;
+          const seasonTitle =
+            seasonNumber === 1
+              ? "第一季：被距离与封锁遮蔽的岛屿（1865–1961）"
+              : seasonNumber === 2
+                ? "第二季：冷战暗战、制度肌理与街头生存学（1962–2019）"
+                : "第三季：省城风貌、文化密码与2026十字路口（2020–2026）";
+          const nextItem = orderedSeed[i + 1]?.item;
           const [createdEp] = await db
             .insert(episodes)
             .values({
-              seasonNumber: ep.seasonNumber,
-              episodeNumber: ep.episodeNumber,
-              seasonTitle: ep.seasonTitle,
-              title: ep.title,
-              subtitle: ep.subtitle,
-              status: ep.status,
-              targetDuration: ep.targetDuration,
-              keyTakeaway: ep.keyTakeaway,
-              openingHook: ep.openingHook,
-              narrativeArc: ep.narrativeArc,
-              bRollIdeas: ep.bRollIdeas,
-              cliffhanger: ep.cliffhanger,
+              seasonNumber,
+              episodeNumber,
+              seasonTitle,
+              title: `第${episodeNumber}集｜${item.title}`,
+              subtitle: `${item.yearLabel} · 事件编号 ${item.code}`,
+              status: "planning",
+              targetDuration: "8–12 分钟",
+              keyTakeaway: item.summary,
+              openingHook: item.audienceHook,
+              narrativeArc: item.summary,
+              bRollIdeas: item.details.join("；"),
+              cliffhanger: nextItem ? `下一集：${nextItem.title}` : "",
             })
             .returning({ id: episodes.id });
 
-          const linkValues = ep.items
-            .map((link, idx) => {
-              const checklistItemId = codeToId.get(link.code);
-              if (!checklistItemId) return null;
-              return {
-                episodeId: createdEp.id,
-                checklistItemId,
-                position: idx + 1,
-                segmentRole: link.segmentRole,
-                angleNote: link.angleNote,
-              };
-            })
-            .filter((v): v is NonNullable<typeof v> => v !== null);
-
-          if (linkValues.length > 0) {
-            await db.insert(episodeItems).values(linkValues);
+          const checklistItemId = codeToId.get(item.code);
+          if (checklistItemId) {
+            await db.insert(episodeItems).values({
+              episodeId: createdEp.id,
+              checklistItemId,
+              position: 1,
+              segmentRole: "单集主线",
+              angleNote: item.audienceHook,
+            });
           }
         }
       }
@@ -216,11 +221,6 @@ export async function ensureSeeded(): Promise<void> {
   })();
 
   return seedPromise;
-}
-
-function yearStartOf(label: string): number | null {
-  const m = label.match(/(1[89]\d{2}|20\d{2})/);
-  return m ? Number(m[1]) : null;
 }
 
 export async function getFullDossierData(): Promise<{
