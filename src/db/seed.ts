@@ -218,6 +218,11 @@ export async function ensureSeeded(): Promise<void> {
   return seedPromise;
 }
 
+function yearStartOf(label: string): number | null {
+  const m = label.match(/(1[89]\d{2}|20\d{2})/);
+  return m ? Number(m[1]) : null;
+}
+
 export async function getFullDossierData(): Promise<{
   items: DossierItem[];
   glossary: GlossaryEntry[];
@@ -285,6 +290,16 @@ export async function getFullDossierData(): Promise<{
     isCustom: r.isCustom,
     sortOrder: r.sortOrder,
   }));
+
+  // 网页按年代先后展示，无年份的文化/日常切片统一排到时间线末尾
+  items.sort((a, b) => {
+    const ya = yearStartOf(a.yearLabel);
+    const yb = yearStartOf(b.yearLabel);
+    if (ya === null && yb === null) return a.sortOrder - b.sortOrder;
+    if (ya === null) return 1;
+    if (yb === null) return -1;
+    return ya !== yb ? ya - yb : a.sortOrder - b.sortOrder;
+  });
 
   const glossary: GlossaryEntry[] = rawGlossary.map((g) => ({
     id: g.id,
